@@ -9,6 +9,8 @@ backups/
 # Logs & archives
 *.log
 *.tar.gz
+*.zip
+__pycache__/
 
 # OS / Editor
 .DS_Store

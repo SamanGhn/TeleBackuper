@@ -1,12 +1,18 @@
-#!/usr/bin/env bash
+#!/bin/sh
+set -eu
 
-echo "[+] Installing prerequisites..."
+if [ "$(id -u)" -ne 0 ]; then
+    printf '%s\n' 'Run with sudo: sudo sh install/prerequisites.sh' >&2
+    exit 1
+fi
 
-apt update -y
-apt install -y tar curl cron jq
+apt-get update
+apt-get install -y python3 cron ca-certificates
 
-systemctl enable cron
-systemctl start cron
+if [ -d /run/systemd/system ]; then
+    systemctl enable --now cron
+else
+    service cron start
+fi
 
-echo "[✓] Done."
-read -p "Press Enter to continue..."
+printf '%s\n' 'Dependencies ready. Launch the menu with: sh bin/backup-manager.sh'
