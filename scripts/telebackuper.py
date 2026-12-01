@@ -17,9 +17,10 @@ def style(text, code):
     return text
 
 
-def heading(title):
-    print(f"\n{style('TeleBackuper', '1;36')}  /  {style(title, '1')}")
-    print(style("─" * 50, "36"))
+def heading(*sections):
+    title = "  /  ".join(sections)
+    print(f"\n  {style('TeleBackuper', '1;36')}  /  {style(title, '1')}")
+    print(f"  {style('─' * 52, '36')}")
 
 
 def notice(message):
@@ -30,18 +31,18 @@ def state_label(enabled):
     return style("ENABLED", "32") if enabled else style("DISABLED", "33")
 
 
-def ask(label):
-    return input(f"  {label} › ").strip()
-
-
-def menu(items, allow_blank=False):
-    for key, label in items.items():
-        print(f"  {style(key, '1;36')}  {label}")
+def menu(items):
+    choices = {str(number): number for number in items}
+    width = max(map(len, choices))
+    print()
+    for key, number in choices.items():
+        option = style(f"[{key}]", "1;36")
+        print(f"  {option}{' ' * (width - len(key))}  {items[number]}")
     while True:
-        choice = ask("Select").lower()
-        if choice in items or (allow_blank and not choice):
-            return choice
-        notice("Choose one of the listed options.")
+        choice = input("\n  Option number › ").strip()
+        if choice in choices:
+            return choices[choice]
+        notice("Enter one of the numbers shown above.")
 
 
 def validated(label, validator, optional=False, secret=False):
@@ -100,7 +101,7 @@ def collect(label, validator, existing=()):
 
 
 def add_backup(store):
-    heading("NEW BACKUP")
+    heading("Add new backup")
 
     def available(name):
         directory = store.directory(name)
@@ -138,35 +139,37 @@ def update(store, name, key, value, previous):
         store.save(name, profile)
 
 
-def choose_entry(values):
-    choices = {"0": "Back"}
-    for number, value in enumerate(values, 1):
-        choices[str(number)] = value
+def choose_entry(values, label, action):
+    print(f"\n  Select the {label.lower()} to {action}.")
+    choices = dict(enumerate(values, 1))
+    choices[0] = "Cancel"
     selected = menu(choices)
-    return None if selected == "0" else int(selected) - 1
+    return None if selected == 0 else selected - 1
 
 
 def edit_list(store, name, key, label, validator):
     while True:
         original = store.load(name)[key]
-        heading(f"{name}  /  {label.upper()}S")
+        heading(name, f"{label}s")
         for value in original:
             print(f"  • {value}")
-        choice = menu({"1": "Add", "2": "Replace", "3": "Remove", "0": "Back"})
-        if choice == "0":
+        item = label.lower()
+        choice = menu({1: f"Add {item}s", 2: f"Replace existing {item}", 3: f"Remove existing {item}",
+                       0: "Back to backup settings"})
+        if choice == 0:
             return
-        if choice == "1":
+        if choice == 1:
             values = collect(label, validator, original)
         else:
-            if choice == "3" and len(original) == 1:
-                notice(f"Keep at least one {label.lower()}.")
+            if choice == 3 and len(original) == 1:
+                notice(f"Each backup needs at least one {item}.")
                 continue
-            index = choose_entry(original)
+            index = choose_entry(original, label, "replace" if choice == 2 else "remove")
             if index is None:
                 continue
             values = original.copy()
-            if choice == "2":
-                value = validated(f"New {label.lower()} (Enter to cancel)", validator, optional=True)
+            if choice == 2:
+                value = validated(f"New {item} (Enter to cancel)", validator, optional=True)
                 if value is None:
                     continue
                 if value != original[index] and value in original:
@@ -180,47 +183,56 @@ def edit_list(store, name, key, label, validator):
             print("  Saved.")
 
 
+def delete_backup(store, name):
+    heading(name, "Delete backup")
+    notice(f"Delete the backup profile '{name}' and its schedule?")
+    print("  The original files and folders will stay on disk.")
+    if menu({1: "Delete backup profile", 0: "Cancel"}) == 0:
+        return False
+    with store.job_lock(name), store.state_lock():
+        shutil.rmtree(store.directory(name))
+    print(f"  Deleted '{name}'.")
+    return True
+
+
 def manage_profile(store, name):
     while True:
         profile = store.load(name)
         enabled = profile["enabled"]
-        heading(name)
-        print(f"  {state_label(enabled)}  ·  Every {profile['hours']}h"
-              f"  ·  {len(profile['paths'])} path(s)  ·  {len(profile['chats'])} recipient(s)")
+        heading("Manage backups", name)
+        print(f"  Status       {state_label(enabled)}")
+        print(f"  Schedule     Every {profile['hours']}h")
         if enabled:
-            print(f"  Next scheduled run: {local_time(profile['next_run'])}")
-        print()
+            print(f"  Next run     {local_time(profile['next_run'])}")
+        print(f"  Sources      {len(profile['paths'])}   |   Recipients  {len(profile['chats'])}")
         action = menu({
-            "1": "Manage paths", "2": "Manage admin chat IDs", "3": "Change bot token",
-            "4": "Change interval", "5": "Disable backup" if enabled else "Enable backup",
-            "6": "Run now", "7": "Delete backup", "0": "Back",
+            1: "Manage file and folder paths", 2: "Manage admin chat IDs", 3: "Change bot token",
+            4: "Change schedule (cron)", 5: "Disable backup" if enabled else "Enable backup",
+            6: "Run now", 7: "Delete backup", 0: "Back to backups",
         })
         try:
-            if action == "0":
+            if action == 0:
                 return
-            if action == "1":
+            if action == 1:
                 edit_list(store, name, "paths", "Path", lambda value: entered_path(store, value))
-            elif action == "2":
+            elif action == 2:
                 edit_list(store, name, "chats", "Admin chat ID", entered_chat)
-            elif action == "3":
+            elif action == 3:
                 token = validated("New bot token (Enter to cancel)", entered_token, optional=True, secret=True)
                 if token is not None:
                     update(store, name, "token", token, profile["token"])
                     print("  Token saved.")
-            elif action == "4":
+            elif action == 4:
                 hours = validated("New interval in hours (Enter to cancel)", entered_hours, optional=True)
                 if hours is not None and hours != profile["hours"]:
                     update(store, name, "hours", hours, profile["hours"])
                     print("  Schedule updated.")
-            elif action == "5":
+            elif action == 5:
                 update(store, name, "enabled", not enabled, enabled)
                 print(f"  {state_label(not enabled)}")
-            elif action == "6":
+            elif action == 6:
                 run_backup(store, name)
-            elif action == "7" and ask(f"Type {name!r} to delete this profile") == name:
-                with store.job_lock(name), store.state_lock():
-                    shutil.rmtree(store.directory(name))
-                print(f"  Deleted '{name}'.")
+            elif action == 7 and delete_backup(store, name):
                 return
         except (BackupError, OSError) as error:
             notice(str(error))
@@ -228,27 +240,25 @@ def manage_profile(store, name):
 
 def manage(store):
     while True:
-        heading("MANAGE")
+        heading("Manage backups")
         names = store.names()
-        choices = {"a": "Add a backup"}
+        choices = {}
         if not names:
-            print("  No backup profiles yet.\n")
+            print("  No backups found.")
+            print("  To create one, choose Add new backup from the main menu.")
         for number, name in enumerate(names, 1):
             try:
                 profile = store.load(name)
                 label = f"{state_label(profile['enabled'])}  ·  Every {profile['hours']}h"
             except BackupError:
                 label = style("INVALID PROFILE", "31")
-            choices[str(number)] = f"{name}  ·  {label}"
-        choices["0"] = "Back"
+            choices[number] = f"{name}  ·  {label}"
+        choices[0] = "Back to main menu"
         action = menu(choices)
         try:
-            if action == "0":
+            if action == 0:
                 return
-            if action == "a":
-                add_backup(store)
-            else:
-                manage_profile(store, names[int(action) - 1])
+            manage_profile(store, names[action - 1])
         except (BackupError, OSError) as error:
             notice(str(error))
 
@@ -273,12 +283,14 @@ def main_menu(store):
             notice(str(error))
             notice("Use 'Configure scheduler' to retry.")
     while True:
-        heading("BACKUP MANAGER")
-        action = menu({"1": "MANAGE", "2": "Configure scheduler", "0": "Exit"})
-        if action == "0":
+        heading("Main menu")
+        action = menu({1: "Add new backup", 2: "Manage backups", 3: "Configure scheduler", 0: "Exit"})
+        if action == 0:
             return
         try:
-            if action == "1":
+            if action == 1:
+                add_backup(store)
+            elif action == 2:
                 manage(store)
             else:
                 setup(store)

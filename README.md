@@ -17,12 +17,12 @@ Run the menu as the account that can read the files you want to back up. The fir
 
 ## Manage backups
 
-1. Select **MANAGE → Add a backup** and enter a name.
+1. Select **1 · Add new backup** from the main menu and enter a name.
 2. Enter one absolute file or directory path per line. Press Enter on a blank line, or type `EMPTY`, when done.
 3. Enter the interval in whole hours, followed by the bot token from @BotFather.
 4. Enter one admin chat ID per line and finish with a blank line. For direct messages, each recipient must start the bot first. For groups or channels, give the bot permission to post.
 
-Select an existing profile under **MANAGE** to add, replace or remove paths and recipients, change the token or interval, enable or disable it, run it immediately, or delete its settings. A disabled profile keeps all its settings. When you create a profile, enable it, or change its interval, its next run is one interval away. Cron checks due times once a minute. **Run now** leaves the recurring schedule in place.
+Select **2 · Manage backups** to see your existing profiles. Enter a profile's number to add, replace or remove paths and recipients, change the token or schedule, enable or disable it, run it immediately, or delete it. Enter **0** to go back in any submenu. A disabled profile keeps all its settings. When you create a profile, enable it, or change its interval, its next run is one interval away. Cron checks due times once a minute. **Run now** leaves the recurring schedule in place.
 
 ## Delivery and storage
 

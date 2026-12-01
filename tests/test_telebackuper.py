@@ -43,12 +43,14 @@ class TeleBackuperTest(unittest.TestCase):
     def test_manage_create_edit_disable_enable_delete(self):
         first, second, third = self.paths
         screen = self.menu([
-            "1", "a", "Demo backup", first, second, "EMPTY", "5", "123", "456", "",
-            "1", "1", "1", third, "", "3", "2", "0",
+            "1", "Demo backup", first, second, "EMPTY", "5", "123", "456", "",
+            "2", "1", "1", "1", third, "", "3", "2", "0",
             "2", "2", "2", "789", "1", "-456", "", "3", "1", "0",
             "3", "4", "7", "5", "0", "0", "0",
         ], ["1:first", "2:replacement"])
-        self.assertIn("MANAGE", screen)
+        self.assertIn("[1]  Add new backup", screen)
+        self.assertIn("[2]  Manage backups", screen)
+        self.assertIn("[1]  Demo backup", screen)
         self.assertIn("DISABLED", screen)
         self.assertNotIn("2:replacement", screen)
         profile = self.store.load("Demo backup")
@@ -61,11 +63,29 @@ class TeleBackuperTest(unittest.TestCase):
         with patch("backup_delivery.create_archive") as archive:
             self.assertEqual(backup_delivery.run_backup(self.store, "Demo backup", scheduled=True), 0)
             archive.assert_not_called()
-        self.menu(["1", "1", "5", "0", "0", "0"])
+        self.menu(["2", "1", "5", "0", "0", "0"])
         self.assertTrue(self.store.load("Demo backup")["enabled"])
-        self.menu(["1", "1", "7", "Demo backup", "0", "0"])
+        self.menu(["2", "1", "7", "0", "0", "0", "0"])
+        self.assertEqual(self.store.names(), ["Demo backup"])
+        self.menu(["2", "1", "7", "1", "0", "0"])
         self.assertEqual(self.store.names(), [])
         self.assertTrue(Path(first).exists())
+
+    def test_numeric_menu_empty_and_named_profiles(self):
+        screen = self.menu(["a", "2", "1", "0", "0"])
+        self.assertEqual(screen.count("Enter one of the numbers shown above."), 2)
+        manager = screen.split("  /  Manage backups", 1)[1].split("  /  Main menu", 1)[0]
+        self.assertIn("No backups found.", manager)
+        self.assertIn("[0]  Back to main menu", manager)
+        self.assertNotIn("[1]", manager)
+
+        self.store.save("Zeta", dict(self.profile(self.paths), enabled=False))
+        self.store.save("Alpha", self.profile(self.paths))
+        screen = self.menu(["2", "2", "0", "0", "0"])
+        self.assertIn("[1]  Alpha  ·  ENABLED", screen)
+        self.assertIn("[2]  Zeta  ·  DISABLED", screen)
+        self.assertIn("Manage backups  /  Zeta", screen)
+        self.assertIn("[5]  Enable backup", screen)
 
     def profile(self, paths):
         return {"paths": paths, "hours": 5, "token": "1:secret",
